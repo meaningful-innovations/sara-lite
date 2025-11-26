@@ -318,7 +318,9 @@ export default function InsightView() {
       }
 
       const data = await response.json();
-      setShareUrl(data.shareUrl);
+      // Construct URL using current origin for correct environment
+      const fullShareUrl = `${window.location.origin}/shared/${data.shareToken}`;
+      setShareUrl(fullShareUrl);
       setShowShareModal(true);
     } catch (error) {
       console.error("Failed to share dashboard:", error);
