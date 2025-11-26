@@ -1,0 +1,31 @@
+donor_id,first_name,last_name,email,donation_amount,donation_date,donation_type,region,donor_tier,campaign
+1001,John,Smith,john.smith@email.com,5000,2024-01-15,One-Time,Northeast,Major,Annual Fund
+1002,Sarah,Johnson,sarah.j@email.com,250,2024-01-20,Monthly,West,Regular,Education
+1003,Michael,Williams,m.williams@email.com,10000,2024-01-22,One-Time,South,Major,Capital Campaign
+1004,Emily,Brown,emily.brown@email.com,100,2024-02-01,Monthly,Midwest,Regular,Annual Fund
+1005,David,Jones,d.jones@email.com,500,2024-02-05,One-Time,Northeast,Regular,Healthcare
+1006,Lisa,Garcia,lisa.garcia@email.com,2500,2024-02-10,Quarterly,West,Sustainer,Education
+1007,Robert,Martinez,robert.m@email.com,750,2024-02-14,One-Time,South,Regular,Annual Fund
+1008,Jennifer,Rodriguez,jenn.rod@email.com,15000,2024-02-20,One-Time,Northeast,Major,Capital Campaign
+1009,William,Davis,will.davis@email.com,300,2024-02-25,Monthly,Midwest,Regular,Healthcare
+1010,Maria,Miller,maria.miller@email.com,1000,2024-03-01,One-Time,West,Regular,Education
+1011,James,Wilson,james.w@email.com,5000,2024-03-05,Quarterly,South,Major,Annual Fund
+1012,Patricia,Moore,patricia.m@email.com,200,2024-03-10,Monthly,Northeast,Regular,Healthcare
+1013,Thomas,Taylor,thomas.t@email.com,8000,2024-03-15,One-Time,West,Major,Capital Campaign
+1014,Jessica,Anderson,jessica.a@email.com,150,2024-03-20,Monthly,Midwest,Regular,Education
+1015,Daniel,Thomas,daniel.thomas@email.com,3000,2024-03-25,One-Time,South,Sustainer,Annual Fund
+1016,Nancy,Jackson,nancy.j@email.com,500,2024-04-01,Quarterly,Northeast,Regular,Healthcare
+1017,Christopher,White,chris.white@email.com,12000,2024-04-05,One-Time,West,Major,Capital Campaign
+1018,Karen,Harris,karen.harris@email.com,250,2024-04-10,Monthly,South,Regular,Education
+1019,Matthew,Martin,matt.martin@email.com,600,2024-04-15,One-Time,Midwest,Regular,Annual Fund
+1020,Barbara,Thompson,barbara.t@email.com,4000,2024-04-20,Quarterly,Northeast,Sustainer,Healthcare
+1021,Anthony,Garcia,anthony.g@email.com,100,2024-04-25,Monthly,West,Regular,Education
+1022,Susan,Martinez,susan.mart@email.com,7500,2024-05-01,One-Time,South,Major,Capital Campaign
+1023,Mark,Robinson,mark.rob@email.com,350,2024-05-05,Monthly,Midwest,Regular,Annual Fund
+1024,Betty,Clark,betty.clark@email.com,2000,2024-05-10,One-Time,Northeast,Sustainer,Healthcare
+1025,Donald,Rodriguez,donald.r@email.com,150,2024-05-15,Monthly,West,Regular,Education
+1026,Michelle,Lewis,michelle.l@email.com,9000,2024-05-20,One-Time,South,Major,Capital Campaign
+1027,Paul,Lee,paul.lee@email.com,400,2024-05-25,Quarterly,Midwest,Regular,Annual Fund
+1028,Sandra,Walker,sandra.w@email.com,500,2024-06-01,Monthly,Northeast,Regular,Healthcare
+1029,Steven,Hall,steven.hall@email.com,11000,2024-06-05,One-Time,West,Major,Capital Campaign
+1030,Donna,Allen,donna.allen@email.com,275,2024-06-10,Monthly,South,Regular,Education

@@ -14,9 +14,16 @@ const createAgentSchema = z.object({
   frequency: z.enum(["daily", "weekly", "monthly"]).or(z.string()),
   outputType: z.enum(["TABLE", "BAR_CHART", "PIE_CHART"]),
   notifyOnRun: z.boolean().default(false),
-  notifyEmail: z.string().email().optional(),
+  notifyEmail: z.string().email().optional().or(z.literal("")),
   enabled: z.boolean().default(true),
-});
+}).transform((data) => ({
+  ...data,
+  // Convert empty strings to undefined for optional fields
+  description: data.description || undefined,
+  savedQueryId: data.savedQueryId || undefined,
+  queryText: data.queryText || undefined,
+  notifyEmail: data.notifyEmail || undefined,
+}));
 
 const updateAgentSchema = z.object({
   id: z.string().min(1),
@@ -29,9 +36,13 @@ const updateAgentSchema = z.object({
   frequency: z.enum(["daily", "weekly", "monthly"]).or(z.string()).optional(),
   outputType: z.enum(["TABLE", "BAR_CHART", "PIE_CHART"]).optional(),
   notifyOnRun: z.boolean().optional(),
-  notifyEmail: z.string().email().optional().nullable(),
+  notifyEmail: z.string().email().optional().nullable().or(z.literal("")),
   enabled: z.boolean().optional(),
-});
+}).transform((data) => ({
+  ...data,
+  // Convert empty strings to undefined for optional fields
+  notifyEmail: data.notifyEmail || undefined,
+}));
 
 export async function GET(request: NextRequest) {
   try {
