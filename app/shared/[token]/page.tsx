@@ -378,35 +378,37 @@ function renderTable(data: any[], maxRows: number = 20) {
   };
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-muted sticky top-0 z-10">
-          <tr className="border-b border-border">
-            {columns.map((col) => (
-              <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted">
-                {formatColumnName(col)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="text-muted-foreground">
-          {displayData.map((row, idx) => (
-            <tr key={idx} className="border-b border-border hover:bg-muted/50 transition-colors">
+    <>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm border-collapse">
+          <thead>
+            <tr className="border-b border-border">
               {columns.map((col) => (
-                <td key={col} className="p-2.5 text-xs">
-                  {formatCellValue(row[col], col)}
-                </td>
+                <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted sticky top-0 z-10 shadow-sm">
+                  {formatColumnName(col)}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="text-muted-foreground">
+            {displayData.map((row, idx) => (
+              <tr key={idx} className="border-b border-border hover:bg-muted/50 transition-colors">
+                {columns.map((col) => (
+                  <td key={col} className="p-2.5 text-xs">
+                    {formatCellValue(row[col], col)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {data.length > maxRows && (
         <div className="p-2 text-xs text-muted-foreground text-center bg-muted border-t border-border">
           Showing {maxRows} of {data.length} rows
         </div>
       )}
-    </div>
+    </>
   );
 }
 
