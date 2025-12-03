@@ -254,10 +254,13 @@ Generate ONLY the SQL query, no explanations or markdown.`;
   const { validateSQL, sanitizeSQL } = await import("./sql-validator");
   sql = sanitizeSQL(sql);
   
-  // Enforce SELECT * to ensure all columns are returned
-  // But skip if user explicitly requested specific columns
-  const userSpecifiedColumns = detectUserSpecifiedColumns(query);
-  if (!userSpecifiedColumns) {
+  // Check if user explicitly requested specific columns
+  const userSpecifiedColumns = extractUserSpecifiedColumns(query);
+  if (userSpecifiedColumns && userSpecifiedColumns.length > 0) {
+    // Replace SELECT clause with user-specified columns
+    sql = replaceSelectWithColumns(sql, userSpecifiedColumns, dbType);
+  } else {
+    // Enforce SELECT * to ensure all columns are returned
     sql = enforceSelectAll(sql, dbType);
   }
   
@@ -274,23 +277,44 @@ Generate ONLY the SQL query, no explanations or markdown.`;
 }
 
 /**
- * Detect if user explicitly specified columns in their natural language query
- * Returns true if user requested specific columns, false otherwise
+ * Extract user-specified columns from query if present
+ * Returns array of column names, or null if no specific columns requested
  */
-function detectUserSpecifiedColumns(query: string): boolean {
+function extractUserSpecifiedColumns(query: string): string[] | null {
   const lowerQuery = query.toLowerCase();
+  
+  // Check for "Include Columns:" pattern (from UI column selector)
+  const includeColumnsMatch = query.match(/Include Columns:\s*([^\n]+)/i);
+  if (includeColumnsMatch) {
+    const columnsStr = includeColumnsMatch[1].trim();
+    const columns = columnsStr.split(',').map(col => col.trim()).filter(col => col.length > 0);
+    if (columns.length > 0) {
+      return columns;
+    }
+  }
+  
+  // Check for "columns:" pattern
+  const columnsMatch = query.match(/columns?:\s*([^\n]+)/i);
+  if (columnsMatch) {
+    const columnsStr = columnsMatch[1].trim();
+    const columns = columnsStr.split(',').map(col => col.trim()).filter(col => col.length > 0);
+    if (columns.length > 0) {
+      return columns;
+    }
+  }
   
   // Patterns that suggest user is requesting specific columns
   const columnSpecificationPatterns = [
-    /\b(show|get|select|list|display|give|return|fetch)\s+(me\s+)?(only\s+)?(the\s+)?[\w\s,]+\s+(and|,)\s+[\w\s]+\b/i,
-    /\b(just|only)\s+(the\s+)?[\w\s,]+\s+(and|,)\s+[\w\s]+\b/i,
-    /\bi\s+need\s+(the\s+)?[\w\s,]+\s+(and|,)\s+[\w\s]+\b/i,
-    /\bi\s+want\s+(the\s+)?[\w\s,]+\s+(and|,)\s+[\w\s]+\b/i,
+    /\b(show|get|select|list|display|give|return|fetch)\s+(me\s+)?(only\s+)?(the\s+)?([\w\s,]+)\s+(and|,)\s+([\w\s]+)\b/i,
+    /\b(just|only)\s+(the\s+)?([\w\s,]+)\s+(and|,)\s+([\w\s]+)\b/i,
+    /\bi\s+need\s+(the\s+)?([\w\s,]+)\s+(and|,)\s+([\w\s]+)\b/i,
+    /\bi\s+want\s+(the\s+)?([\w\s,]+)\s+(and|,)\s+([\w\s]+)\b/i,
   ];
   
   // Check if any pattern matches
   for (const pattern of columnSpecificationPatterns) {
-    if (pattern.test(query)) {
+    const match = query.match(pattern);
+    if (match) {
       // Additional check: make sure it's not just asking for "all" or "everything"
       if (lowerQuery.includes('all columns') || 
           lowerQuery.includes('all fields') || 
@@ -298,13 +322,67 @@ function detectUserSpecifiedColumns(query: string): boolean {
           lowerQuery.includes('all data') ||
           lowerQuery.includes('complete') ||
           lowerQuery.match(/\ball\b.*\bfrom\b/i)) {
-        return false;
+        return null;
       }
-      return true;
+      
+      // Extract column names from the match
+      // The pattern captures groups that might contain column names
+      // This is a simplified extraction - the LLM should handle this better
+      // But we return true to indicate columns were specified
+      return null; // Let LLM handle natural language column extraction
     }
   }
   
-  return false;
+  return null;
+}
+
+/**
+ * Detect if user explicitly specified columns in their natural language query
+ * Returns true if user requested specific columns, false otherwise
+ */
+function detectUserSpecifiedColumns(query: string): boolean {
+  const columns = extractUserSpecifiedColumns(query);
+  return columns !== null && columns.length > 0;
+}
+
+/**
+ * Replace SELECT clause with user-specified columns
+ */
+function replaceSelectWithColumns(sql: string, columns: string[], dbType: string): string {
+  // Quote column names based on database type
+  const quotedColumns = columns.map(col => {
+    const trimmed = col.trim();
+    // If already quoted, keep as is
+    if (trimmed.match(/^[`"\[\]]/)) {
+      return trimmed;
+    }
+    // Quote based on database type
+    if (dbType === 'sqlserver') {
+      return `[${trimmed}]`;
+    } else if (dbType === 'mysql') {
+      return `\`${trimmed}\``;
+    } else {
+      return `"${trimmed}"`;
+    }
+  }).join(', ');
+  
+  // Extract any modifiers (DISTINCT, TOP)
+  const distinctMatch = sql.match(/SELECT\s+(DISTINCT)/i);
+  const topMatch = sql.match(/SELECT\s+(TOP\s+\d+)/i);
+  
+  let newSelectClause = '';
+  if (topMatch) {
+    newSelectClause += `${topMatch[1]} `;
+  }
+  if (distinctMatch) {
+    newSelectClause += `${distinctMatch[1]} `;
+  }
+  newSelectClause += quotedColumns;
+  
+  // Replace SELECT clause
+  sql = sql.replace(/SELECT\s+(?:DISTINCT\s+)?(?:TOP\s+\d+\s+)?[\s\S]+?\s+FROM/i, `SELECT ${newSelectClause} FROM`);
+  
+  return sql;
 }
 
 /**
@@ -749,4 +827,5 @@ Return ONLY the JSON object with endpoint and params.`;
     throw new Error(`Failed to generate API call: ${error instanceof Error ? error.message : 'Invalid response'}`);
   }
 }
+
 
