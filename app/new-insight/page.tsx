@@ -1642,7 +1642,7 @@ export default function NewInsight() {
                                       className="cursor-move"
                                     >
                                       {currentVizType === "table" && (
-                                        <div className="border border-zinc-800 rounded-lg overflow-hidden h-full flex flex-col">
+                                        <div className="border border-zinc-800 rounded-lg overflow-hidden flex flex-col" style={{ height: '300px' }}>
                                           <TableWithPagination 
                                             data={parsedData} 
                                             initialRows={15}
@@ -4020,9 +4020,9 @@ function TableWithPagination({
         />
       </div>
 
-      <div className="overflow-x-auto flex-1">
+      <div className="overflow-auto flex-1 min-h-0">
         <table className="w-full" style={{ fontSize: '0.8125rem' }}>
-          <thead className="bg-muted sticky top-0 z-0">
+          <thead className="bg-muted sticky top-0 z-10">
             <tr className="border-b border-border">
               {visibleColumns.map((col) => (
                 <th
