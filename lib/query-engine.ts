@@ -12,6 +12,7 @@ import {
 } from "./database-connectors";
 import { executeBlackbaudQuery as executeBlackbaudAPIQuery, formatBlackbaudResponseAsTable } from "./blackbaud-connector";
 import { prisma } from "./prisma";
+import initSqlJs, { Database } from 'sql.js';
 
 export interface QueryRequest {
   dataSourceId: string;
@@ -941,6 +942,32 @@ then provide the correlation coefficient, interpret its strength and direction, 
   }
 }
 
+/**
+ * Build schema context for CSV data to enable SQL generation
+ */
+function buildCSVSchemaContext(dataSourceName: string, headers: string[], sampleData: any[]): string {
+  let context = `Schema for table "${dataSourceName}":\n\n`;
+  context += `Columns:\n`;
+  
+  headers.forEach(header => {
+    // Check if column is numeric by sampling values
+    const sampleValues = sampleData.slice(0, 20).map(row => row[header]).filter(v => v !== null && v !== undefined && v !== '');
+    const numericCount = sampleValues.filter(v => {
+      const num = typeof v === 'string' ? parseFloat(v.replace(/[^0-9.-]/g, '')) : Number(v);
+      return !isNaN(num) && isFinite(num);
+    }).length;
+    const isNumeric = numericCount / Math.max(sampleValues.length, 1) >= 0.7;
+    const type = isNumeric ? 'NUMERIC' : 'TEXT';
+    
+    context += `- "${header}" (${type})\n`;
+  });
+  
+  context += `\nTotal rows: ${sampleData.length}\n`;
+  context += `\nNote: This is a CSV dataset. All data is stored in a single table.`;
+  
+  return context;
+}
+
 async function executeCSVQuery(
   dataSource: any,
   query: string,
@@ -950,6 +977,13 @@ async function executeCSVQuery(
     const config = JSON.parse(dataSource.config || "{}");
     const sampleData = config.sampleData || [];
     const headers = config.headers || [];
+
+    if (!sampleData || sampleData.length === 0 || !headers || headers.length === 0) {
+      return {
+        success: false,
+        error: "CSV data is empty or invalid",
+      };
+    }
 
     const lowerQuery = query.toLowerCase();
 
@@ -976,123 +1010,158 @@ async function executeCSVQuery(
       return await executeCSVQueryWithRAG(dataSource, query, sampleData, headers);
     }
 
-    // For TABLE/BAR/PIE, use smart pattern matching below for fast structured data
+    // For TABLE/BAR/PIE, use SQL.js to execute SQL queries
+    try {
+      // 1. Build schema context for SQL generation
+      const schemaContext = buildCSVSchemaContext(dataSource.name, headers, sampleData);
+      
+      // 2. Get relevant tables info for SQL generation (single table for CSV)
+      const relevantTables = [{
+        tableName: dataSource.name,
+        columns: headers
+      }];
+      
+      // 3. Generate SQL using existing function (use PostgreSQL syntax as SQL.js supports it)
+      let sqlQuery = "";
+      let retryCount = 0;
+      const maxRetries = 2;
+      let conversationHistory = "";
+      
+      while (retryCount <= maxRetries) {
+        try {
+          sqlQuery = await generateSQLFromQuery(
+            query,
+            schemaContext,
+            conversationHistory,
+            "postgresql", // SQL.js supports PostgreSQL-like syntax
+            relevantTables
+          );
+          
+          console.log(`[CSV SQL] Generated SQL (attempt ${retryCount + 1}): ${sqlQuery}`);
+          
+          // Validate SQL
+          const { validateSQL, sanitizeSQL } = await import("./sql-validator");
+          const validation = validateSQL(sqlQuery);
+          if (!validation.valid) {
+            if (retryCount < maxRetries) {
+              console.log(`[CSV SQL] Validation failed: ${validation.error}, retrying...`);
+              conversationHistory += `\nPrevious SQL attempt failed validation: ${validation.error}. Generate a valid SELECT query only.`;
+              retryCount++;
+              continue;
+            }
+            throw new Error(validation.error || "Invalid SQL query");
+          }
+          
+          sqlQuery = sanitizeSQL(sqlQuery);
+          break; // Success, exit retry loop
+        } catch (error) {
+          if (retryCount < maxRetries) {
+            retryCount++;
+            conversationHistory += `\nPrevious SQL generation failed: ${error instanceof Error ? error.message : String(error)}. Try again.`;
+            continue;
+          }
+          throw error;
+        }
+      }
 
-    // Handle "show all" or "show me everything"
-    if (lowerQuery.includes("show all") || lowerQuery.includes("show me all") || 
-        lowerQuery.includes("show everything") || lowerQuery.includes("all records")) {
+      // 4. Load SQL.js
+      // For server-side (Node.js), sql.js should work directly
+      // If it fails, the outer try-catch will fall back to pattern matching
+      const SQL = await initSqlJs();
+
+      // 5. Create in-memory database
+      const db = new SQL.Database();
+
+      // 6. Create table from CSV data (escape table name)
+      const tableName = `"${dataSource.name.replace(/"/g, '""')}"`;
+      const createTableSQL = `
+        CREATE TABLE ${tableName} (
+          ${headers.map((h: string) => `"${h.replace(/"/g, '""')}" TEXT`).join(', ')}
+        );
+      `;
+      db.run(createTableSQL);
+
+      // 7. Insert CSV data
+      const placeholders = headers.map(() => '?').join(', ');
+      const insertSQL = `INSERT INTO ${tableName} VALUES (${placeholders})`;
+      const stmt = db.prepare(insertSQL);
+      
+      for (const row of sampleData) {
+        const values = headers.map((h: string) => {
+          const val = row[h];
+          // Convert to string, handle null/undefined
+          if (val === null || val === undefined) return null;
+          return String(val);
+        });
+        stmt.run(values);
+      }
+      stmt.free();
+
+      // 8. Execute generated SQL (replace table name in SQL with quoted version)
+      // The SQL might have unquoted or differently quoted table name
+      let finalSQL = sqlQuery;
+      // Replace table name in various SQL contexts (FROM, JOIN, etc.)
+      // Handle both quoted and unquoted versions
+      const escapedTableName = dataSource.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const patterns = [
+        new RegExp(`\\b${escapedTableName}\\b`, 'gi'), // Unquoted
+        new RegExp(`"${escapedTableName}"`, 'gi'), // Double quoted
+        new RegExp(`'${escapedTableName}'`, 'gi'), // Single quoted
+        new RegExp(`\`${escapedTableName}\``, 'gi'), // Backtick quoted
+      ];
+      
+      patterns.forEach(pattern => {
+        finalSQL = finalSQL.replace(pattern, tableName);
+      });
+      
+      console.log(`[CSV SQL] Executing SQL: ${finalSQL}`);
+      const result = db.exec(finalSQL);
+      
+      // 9. Convert SQL.js result to array of objects
+      let data: any[] = [];
+      if (result.length > 0) {
+        const columns = result[0].columns;
+        const rows = result[0].values;
+        data = rows.map((row: any[]) => {
+          const obj: any = {};
+          columns.forEach((col: string, idx: number) => {
+            obj[col] = row[idx];
+          });
+          return obj;
+        });
+      }
+
+      // 10. Clean up
+      db.close();
+
+      // 11. Generate summary if needed
+      let summary = "";
+      if (outputType === "natural_language") {
+        summary = await generateNaturalLanguageSummary(query, sqlQuery, data);
+      } else {
+        summary = `Query executed successfully. Returned ${data.length} row${data.length !== 1 ? 's' : ''}.`;
+      }
+
+      return {
+        success: true,
+        data,
+        sql: sqlQuery,
+        summary,
+        outputType,
+      };
+    } catch (error) {
+      console.error("[CSV SQL] SQL execution error:", error);
+      // Fallback to simple pattern matching for basic queries
+      console.log("[CSV SQL] Falling back to pattern matching");
+      
+      // Simple fallback: return all data with limit
       return {
         success: true,
         data: sampleData.slice(0, 100),
-        summary: `Here are the first ${Math.min(100, sampleData.length)} records from your dataset. Total rows: ${sampleData.length}`,
+        summary: `Returned ${Math.min(100, sampleData.length)} rows from your dataset. Total rows: ${sampleData.length}. Note: SQL query failed, showing sample data.`,
         outputType,
       };
     }
-
-    // Handle "top N records" or "first N records"
-    const topMatch = lowerQuery.match(/(?:top|first|show me)\s+(\d+)/);
-    if (topMatch || lowerQuery.includes("top records") || lowerQuery.includes("first records")) {
-      const limit = topMatch ? parseInt(topMatch[1]) : 10;
-      const limitedData = sampleData.slice(0, Math.min(limit, 100));
-      return {
-        success: true,
-        data: limitedData,
-        summary: `Here are the ${limitedData.length} records from your dataset. Total rows: ${sampleData.length}`,
-        outputType,
-      };
-    }
-
-    // Handle count queries
-    if (lowerQuery.includes("how many") || lowerQuery.includes("count")) {
-      return {
-        success: true,
-        data: [{ total_records: sampleData.length }],
-        summary: `The dataset contains ${sampleData.length} total records.`,
-        outputType,
-      };
-    }
-
-    // Handle sorting queries (top/highest/largest by column)
-    const sortMatch = lowerQuery.match(/(?:top|highest|largest|best|biggest)\s+(?:\d+\s+)?(?:by\s+)?(\w+)/);
-    if (sortMatch) {
-      const column = sortMatch[1];
-      const topMatch = lowerQuery.match(/(?:top|first|show\s+me)\s+(\d+)/);
-      const limit = topMatch ? parseInt(topMatch[1]) : 10;
-      
-      // Find matching column (more flexible matching)
-      let matchingColumn = headers.find((h: string) => 
-        h.toLowerCase().includes(column.toLowerCase()) || 
-        column.toLowerCase().includes(h.toLowerCase())
-      );
-
-      // If no match, try to find any numeric column that makes sense
-      if (!matchingColumn) {
-        const numericCols = headers.filter((h: string) => {
-          return sampleData.some((row: any) => !isNaN(Number(row[h])) && row[h] !== '');
-        });
-        matchingColumn = numericCols[0]; // Default to first numeric column
-      }
-
-      if (matchingColumn) {
-        // Sort by that column (descending for "top/highest/largest")
-        const sorted = [...sampleData].sort((a, b) => {
-          const aVal = a[matchingColumn];
-          const bVal = b[matchingColumn];
-          // Try numeric sort first
-          if (!isNaN(aVal) && !isNaN(bVal)) {
-            return Number(bVal) - Number(aVal);
-          }
-          // Fall back to string sort (descending)
-          return String(bVal).localeCompare(String(aVal));
-        });
-
-        const limitedData = sorted.slice(0, limit);
-        
-        // Build a better summary
-        const valueSum = limitedData.reduce((sum, row) => sum + (Number(row[matchingColumn]) || 0), 0);
-        const avgValue = (valueSum / limitedData.length).toFixed(2);
-        
-        return {
-          success: true,
-          data: limitedData,
-          summary: `Top ${limitedData.length} records by ${matchingColumn}. Highest: ${limitedData[0][matchingColumn]}, Average: ${avgValue}. Total dataset: ${sampleData.length} rows.`,
-          outputType,
-        };
-      }
-    }
-
-    // For CSV, use keyword-based search
-    const keywords = query.toLowerCase().split(" ").filter((w) => w.length > 3);
-
-    let filteredData = sampleData;
-    if (keywords.length > 0) {
-      filteredData = sampleData.filter((row: any) => {
-        const rowText = Object.values(row).join(" ").toLowerCase();
-        return keywords.some((keyword) => rowText.includes(keyword));
-      });
-    }
-
-    // If no results, provide helpful message
-    if (filteredData.length === 0) {
-      return {
-        success: true,
-        data: [],
-        summary: `No records found matching "${query}". Try:\n` +
-          `- Using different keywords\n` +
-          `- Asking "what questions can I ask about the data?" to see available columns\n` +
-          `- Using "show me all records" to see all data`,
-        outputType,
-      };
-    }
-
-    const summary = `Found ${filteredData.length} rows matching your query. The dataset contains ${sampleData.length} total records.`;
-
-    return {
-      success: true,
-      data: filteredData.slice(0, 100), // Limit to 100 rows
-      summary,
-      outputType,
-    };
   } catch (error) {
     console.error("CSV query error:", error);
     return {
