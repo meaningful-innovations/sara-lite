@@ -134,7 +134,7 @@ export default function NewInsight() {
   const [columnMode, setColumnMode] = useState<"auto" | "all">("auto");
   const [columnStatus, setColumnStatus] = useState<"active" | "available">("active");
   const [isColumnBrowserCollapsed, setIsColumnBrowserCollapsed] = useState(true);
-  const queryTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const queryInputRef = useRef<HTMLInputElement>(null);
 
   const getOutputTypeLabel = (type: typeof outputType): string => {
     const labels: Record<typeof outputType, string> = {
@@ -653,8 +653,8 @@ export default function NewInsight() {
   ];
 
   function insertColumnIntoQuery(columnName: string) {
-    const textarea = queryTextareaRef.current;
-    if (!textarea) return;
+    const input = queryInputRef.current;
+    if (!input) return;
 
     const text = query;
     const includeColumnsPrefix = "Include Columns: ";
@@ -719,27 +719,27 @@ export default function NewInsight() {
         newText = before + updatedColumnsText + after;
         newCursorPos = before.length + updatedColumnsText.length;
       }
-    } else {
-      // "Include Columns: " doesn't exist, add it inline
-      if (text.trim().length === 0) {
-        // Empty query, just add the prefix and column
-        newText = includeColumnsPrefix + columnName;
-        newCursorPos = newText.length;
       } else {
-        // Add inline at the end of existing query with a space
-        const trimmedText = text.trimEnd();
-        const needsSpace = !trimmedText.endsWith(' ') && !trimmedText.endsWith('\n');
-        newText = trimmedText + (needsSpace ? ' ' : '') + includeColumnsPrefix + columnName;
-        newCursorPos = newText.length;
+        // "Include Columns: " doesn't exist, add it inline
+        if (text.trim().length === 0) {
+          // Empty query, just add the prefix and column
+          newText = includeColumnsPrefix + columnName;
+          newCursorPos = newText.length;
+        } else {
+          // Add inline at the end of existing query with a space
+          const trimmedText = text.trimEnd();
+          const needsSpace = !trimmedText.endsWith(' ');
+          newText = trimmedText + (needsSpace ? ' ' : '') + includeColumnsPrefix + columnName;
+          newCursorPos = newText.length;
+        }
       }
-    }
     
     setQuery(newText);
     
     // Set cursor position after inserted text
     setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(newCursorPos, newCursorPos);
+      input.focus();
+      input.setSelectionRange(newCursorPos, newCursorPos);
     }, 0);
     
     // Show appropriate toast message
@@ -2298,16 +2298,20 @@ export default function NewInsight() {
                   )}
                   
                    <div className="flex-1 relative flex flex-row items-center gap-2">
-                     <textarea
-                      ref={queryTextareaRef}
+                     <input
+                      ref={queryInputRef}
+                       type="text"
                        value={query}
-                       onChange={(e) => setQuery(e.target.value)}
+                       onChange={(e) => {
+                         // Strip newlines to keep it single-line
+                         const value = e.target.value.replace(/[\n\r]/g, '');
+                         setQuery(value);
+                       }}
                        placeholder="e.g. Show me the top 10 donors of 2024"
-                       className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 pr-12 text-base text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all resize-none"
+                       className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 pr-12 text-base text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                        disabled={isLoading}
-                       rows={1}
                        onKeyDown={(e) => {
-                         if (e.key === 'Enter' && !e.shiftKey) {
+                         if (e.key === 'Enter') {
                            e.preventDefault();
                            if (query.trim() && !isLoading) {
                              handleQuerySubmit(e as any);
