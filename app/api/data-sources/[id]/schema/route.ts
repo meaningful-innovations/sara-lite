@@ -7,7 +7,7 @@ import {
   parseConnectionString,
   parseSQLServerConnectionString,
 } from "@/lib/database-connectors";
-import { extractPostgreSQLSchema, extractMySQLSchema, extractSQLServerSchema } from "@/lib/schema-vectorizer";
+import { extractPostgreSQLSchema, extractMySQLSchema, extractSQLServerSchema, vectorizeDataSourceSchema } from "@/lib/schema-vectorizer";
 
 export async function GET(
   request: NextRequest,
@@ -243,6 +243,143 @@ export async function GET(
     console.error("Fetch schema error:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to fetch schema" },
+      { status: 500 }
+    );
+  }
+}
+
+// POST: Force refresh schema from database and re-vectorize
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const dataSource = await prisma.dataSource.findFirst({
+      where: {
+        id,
+        userId: (session.user as any).id,
+      },
+    });
+
+    if (!dataSource) {
+      return NextResponse.json({ error: "Data source not found" }, { status: 404 });
+    }
+
+    // CSV data sources don't need schema refresh from external source
+    if (dataSource.type === "csv") {
+      return NextResponse.json({ 
+        message: "CSV schema is derived from the uploaded file",
+        refreshed: false 
+      });
+    }
+
+    // Fetch fresh schema from database
+    const connectionString = decryptConnectionString(dataSource.connectionString!);
+    let freshSchema: Array<{ tableName: string; columns: Array<{ name: string; type: string; nullable: boolean }> }> = [];
+
+    console.log(`[Schema Refresh] Starting refresh for dataSourceId: ${id}, type: ${dataSource.type}`);
+
+    if (dataSource.type === "postgresql") {
+      const tables = await extractPostgreSQLSchema(connectionString);
+      freshSchema = tables.map(t => ({
+        tableName: t.tableName,
+        columns: t.columns.map(c => ({
+          name: c.name,
+          type: c.type,
+          nullable: c.nullable,
+        })),
+      }));
+    } else if (dataSource.type === "mysql") {
+      const tables = await extractMySQLSchema(connectionString);
+      freshSchema = tables.map(t => ({
+        tableName: t.tableName,
+        columns: t.columns.map(c => ({
+          name: c.name,
+          type: c.type,
+          nullable: c.nullable,
+        })),
+      }));
+    } else if (dataSource.type === "sqlserver" || dataSource.type === "raisers_edge_sql") {
+      const tables = await extractSQLServerSchema(connectionString);
+      freshSchema = tables.map(t => ({
+        tableName: t.tableName,
+        columns: t.columns.map(c => ({
+          name: c.name,
+          type: c.type,
+          nullable: c.nullable,
+        })),
+      }));
+    }
+
+    if (freshSchema.length === 0) {
+      return NextResponse.json(
+        { error: "No tables found in database" },
+        { status: 400 }
+      );
+    }
+
+    console.log(`[Schema Refresh] Found ${freshSchema.length} tables`);
+
+    // Parse existing schema config to preserve selectedTables
+    const existingSchemaConfig = dataSource.schema ? JSON.parse(dataSource.schema) : {};
+    const selectedTables = existingSchemaConfig.selectedTables || freshSchema.map(t => t.tableName);
+
+    // Build new schema config with fresh column data
+    const columns: Record<string, string[]> = {};
+    const columnTypes: Record<string, Record<string, string>> = {};
+    
+    freshSchema.forEach(table => {
+      columns[table.tableName] = table.columns.map(c => c.name);
+      columnTypes[table.tableName] = {};
+      table.columns.forEach(c => {
+        columnTypes[table.tableName][c.name] = c.type;
+      });
+    });
+
+    const newSchemaConfig = {
+      tables: freshSchema.map(t => t.tableName),
+      columns,
+      columnTypes,
+      selectedTables,
+      lastRefreshed: new Date().toISOString(),
+    };
+
+    // Update database with new schema
+    await prisma.dataSource.update({
+      where: { id },
+      data: {
+        schema: JSON.stringify(newSchemaConfig),
+        lastSyncAt: new Date(),
+      },
+    });
+
+    console.log(`[Schema Refresh] Updated schema in database for dataSourceId: ${id}`);
+
+    // Re-vectorize schema in background
+    vectorizeDataSourceSchema(id)
+      .then(() => {
+        console.log(`[Schema Refresh] Successfully re-vectorized schema for dataSourceId: ${id}`);
+      })
+      .catch((error) => {
+        console.error(`[Schema Refresh] Failed to re-vectorize schema for dataSourceId: ${id}:`, error);
+      });
+
+    return NextResponse.json({
+      message: "Schema refreshed successfully",
+      refreshed: true,
+      tableCount: freshSchema.length,
+      tables: freshSchema.map(t => t.tableName),
+    });
+  } catch (error) {
+    console.error("Schema refresh error:", error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to refresh schema" },
       { status: 500 }
     );
   }
