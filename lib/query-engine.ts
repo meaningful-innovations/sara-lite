@@ -608,8 +608,11 @@ export async function executeQuery(request: QueryRequest): Promise<QueryResult> 
       }
     }
 
-    // Generate natural language summary
-    const summary = await generateNaturalLanguageSummary(query, sqlQuery, results);
+    // Generate natural language summary only for natural_language output type
+    let summary = "";
+    if (outputType === "natural_language") {
+      summary = await generateNaturalLanguageSummary(query, sqlQuery, results);
+    }
 
     return {
       success: true,
@@ -1201,8 +1204,11 @@ async function executeBlackbaudQuery(
     // Format response as table
     const formattedData = formatBlackbaudResponseAsTable(rawData);
 
-    // Generate natural language summary
-    const summary = await generateNaturalLanguageSummary(query, `API: ${apiCall.endpoint}`, formattedData);
+    // Generate natural language summary only for natural_language output type
+    let summary = "";
+    if (outputType === "natural_language") {
+      summary = await generateNaturalLanguageSummary(query, `API: ${apiCall.endpoint}`, formattedData);
+    }
 
     return {
       success: true,

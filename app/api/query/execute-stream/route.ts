@@ -106,34 +106,44 @@ export async function POST(request: NextRequest) {
           };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(initialData)}\n\n`));
 
-          // Stream the summary
+          // Only generate summary for natural_language output type
           let fullSummary = "";
-          for await (const chunk of generateNaturalLanguageSummaryStream(
-            query,
-            result.sql || "",
-            result.data || []
-          )) {
-            fullSummary += chunk;
-            const chunkData = {
-              type: "chunk",
-              content: chunk,
+          if (outputType === "natural_language") {
+            // Stream the summary
+            for await (const chunk of generateNaturalLanguageSummaryStream(
+              query,
+              result.sql || "",
+              result.data || []
+            )) {
+              fullSummary += chunk;
+              const chunkData = {
+                type: "chunk",
+                content: chunk,
+              };
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunkData)}\n\n`));
+            }
+
+            // Send completion with full summary
+            const completionData = {
+              type: "complete",
+              summary: fullSummary,
             };
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunkData)}\n\n`));
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(completionData)}\n\n`));
+          } else {
+            // For table, bar_chart, pie_chart - send completion without summary
+            const completionData = {
+              type: "complete",
+              summary: "",
+            };
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(completionData)}\n\n`));
           }
 
-          // Send completion with full summary
-          const completionData = {
-            type: "complete",
-            summary: fullSummary,
-          };
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(completionData)}\n\n`));
-
-          // Save assistant message with full summary
+          // Save assistant message
           await prisma.message.create({
             data: {
               conversationId: savedConversationId,
               role: "assistant",
-              content: fullSummary,
+              content: fullSummary || "", // Empty for non-natural_language types
               sql: result.sql,
               result: JSON.stringify(result.data),
               outputType,
