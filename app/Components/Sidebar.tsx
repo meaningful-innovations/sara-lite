@@ -159,22 +159,7 @@ export default function Sidebar() {
             } transition-colors flex items-center gap-3 group focus:outline-none rounded px-2 py-1`}
             title="Insights"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="shrink-0"
-            >
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-              <line x1="12" y1="22.08" x2="12" y2="12"></line>
-            </svg>
+            <span className="text-sm font-bold shrink-0 w-5 text-center">SI</span>
             {!isCollapsed && <span>Insights</span>}
           </a>
 
@@ -238,22 +223,7 @@ export default function Sidebar() {
             } transition-colors flex items-center gap-3 group focus:outline-none rounded px-2 py-1`}
             title="SARA Agents"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="shrink-0"
-            >
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-              <line x1="12" y1="19" x2="12" y2="22"></line>
-            </svg>
+            <span className="text-sm font-bold shrink-0 w-5 text-center">SA</span>
             {!isCollapsed && <span>SARA Agents</span>}
           </a>
         </nav>
