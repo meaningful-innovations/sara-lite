@@ -362,7 +362,7 @@ export async function POST(
     console.log(`[Schema Refresh] Updated schema in database for dataSourceId: ${id}`);
 
     // Re-vectorize schema in background
-    vectorizeDataSourceSchema(id)
+    vectorizeDataSourceSchema(id, connectionString, dataSource.type, selectedTables)
       .then(() => {
         console.log(`[Schema Refresh] Successfully re-vectorized schema for dataSourceId: ${id}`);
       })
