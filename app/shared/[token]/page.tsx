@@ -380,10 +380,10 @@ function renderTable(data: any[], maxRows: number = 20) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="bg-muted">
+        <thead className="bg-muted sticky top-0 z-10">
           <tr className="border-b border-border">
             {columns.map((col) => (
-              <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground">
+              <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted">
                 {formatColumnName(col)}
               </th>
             ))}
