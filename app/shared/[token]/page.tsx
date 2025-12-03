@@ -223,7 +223,7 @@ export default function SharedDashboard() {
                 <div className="flex-1 overflow-auto">
                   {widget.visualizationType === "table" && (
                     <div className="border border-border rounded-lg overflow-hidden h-full flex flex-col bg-card shadow-sm">
-                      <div className="flex-1 min-h-0 overflow-auto">
+                      <div className="flex-1 min-h-0 overflow-auto overflow-x-auto">
                         {renderTable(parsedData)}
                       </div>
                     </div>
@@ -381,10 +381,10 @@ function renderTable(data: any[], maxRows: number = 20) {
     <>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
-          <thead>
-            <tr className="border-b border-border">
+          <thead className="sticky top-0 z-20">
+            <tr className="border-b border-border bg-muted">
               {columns.map((col) => (
-                <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted sticky top-0 z-10 shadow-sm">
+                <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted">
                   {formatColumnName(col)}
                 </th>
               ))}
