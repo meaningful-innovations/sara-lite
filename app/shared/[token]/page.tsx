@@ -223,7 +223,7 @@ export default function SharedDashboard() {
                 <div className="flex-1 overflow-auto">
                   {widget.visualizationType === "table" && (
                     <div className="border border-border rounded-lg overflow-hidden h-full flex flex-col bg-card shadow-sm">
-                      <div className="flex-1 min-h-0 overflow-auto overflow-x-auto">
+                      <div className="flex-1 min-h-0 overflow-auto overflow-x-auto relative">
                         {renderTable(parsedData)}
                       </div>
                     </div>
@@ -379,30 +379,28 @@ function renderTable(data: any[], maxRows: number = 20) {
 
   return (
     <>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm border-collapse">
-          <thead className="sticky top-0 z-20">
-            <tr className="border-b border-border bg-muted">
+      <table className="w-full text-sm border-collapse min-w-full">
+        <thead className="sticky top-0 z-20">
+          <tr className="border-b border-border">
+            {columns.map((col) => (
+              <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted sticky top-0">
+                {formatColumnName(col)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="text-muted-foreground">
+          {displayData.map((row, idx) => (
+            <tr key={idx} className="border-b border-border hover:bg-muted/50 transition-colors">
               {columns.map((col) => (
-                <th key={col} className="text-left p-2.5 font-medium text-xs text-foreground bg-muted">
-                  {formatColumnName(col)}
-                </th>
+                <td key={col} className="p-2.5 text-xs">
+                  {formatCellValue(row[col], col)}
+                </td>
               ))}
             </tr>
-          </thead>
-          <tbody className="text-muted-foreground">
-            {displayData.map((row, idx) => (
-              <tr key={idx} className="border-b border-border hover:bg-muted/50 transition-colors">
-                {columns.map((col) => (
-                  <td key={col} className="p-2.5 text-xs">
-                    {formatCellValue(row[col], col)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
       {data.length > maxRows && (
         <div className="p-2 text-xs text-muted-foreground text-center bg-muted border-t border-border">
           Showing {maxRows} of {data.length} rows
