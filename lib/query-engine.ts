@@ -1011,9 +1011,11 @@ async function executeCSVQuery(
     }
 
     // For TABLE/BAR/PIE, use SQL.js to execute SQL queries
+    console.log(`[CSV SQL] Starting SQL.js execution for outputType: ${outputType}, query: ${query.substring(0, 50)}...`);
     try {
       // 1. Build schema context for SQL generation
       const schemaContext = buildCSVSchemaContext(dataSource.name, headers, sampleData);
+      console.log(`[CSV SQL] Schema context built, headers: ${headers.length}, sampleData rows: ${sampleData.length}`);
       
       // 2. Get relevant tables info for SQL generation (single table for CSV)
       const relevantTables = [{
@@ -1065,11 +1067,49 @@ async function executeCSVQuery(
       }
 
       // 4. Load SQL.js
-      // For server-side (Node.js), sql.js should work directly
-      // If it fails, the outer try-catch will fall back to pattern matching
-      const SQL = await initSqlJs();
+      // For Next.js server-side, we need to handle WASM file loading
+      const path = await import('path');
+      const fs = await import('fs');
+      const wasmPath = path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm');
+      console.log(`[CSV SQL] Initializing SQL.js with WASM path: ${wasmPath}`);
+      
+      let SQL: any;
+      try {
+        // For Node.js, we can read the WASM file and pass it directly
+        if (fs.existsSync(wasmPath)) {
+          const wasmBinary = fs.readFileSync(wasmPath);
+          SQL = await initSqlJs({
+            wasmBinary
+          });
+          console.log("[CSV SQL] SQL.js initialized with WASM binary");
+        } else {
+          // Fallback: try with locateFile
+          console.log("[CSV SQL] WASM file not found, trying locateFile approach");
+          SQL = await initSqlJs({
+            locateFile: (file: string) => {
+              if (file.endsWith('.wasm')) {
+                return wasmPath;
+              }
+              const filePath = path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', file);
+              return filePath;
+            }
+          });
+          console.log("[CSV SQL] SQL.js initialized with locateFile");
+        }
+      } catch (initError) {
+        console.error("[CSV SQL] SQL.js initialization error:", initError);
+        // Try without any options as final fallback
+        try {
+          SQL = await initSqlJs();
+          console.log("[CSV SQL] SQL.js initialized without options");
+        } catch (fallbackError) {
+          console.error("[CSV SQL] SQL.js fallback initialization failed:", fallbackError);
+          throw new Error(`Failed to initialize SQL.js: ${initError instanceof Error ? initError.message : String(initError)}. Fallback also failed: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`);
+        }
+      }
 
       // 5. Create in-memory database
+      console.log("[CSV SQL] Creating in-memory database");
       const db = new SQL.Database();
 
       // 6. Create table from CSV data (escape table name)
@@ -1079,11 +1119,14 @@ async function executeCSVQuery(
           ${headers.map((h: string) => `"${h.replace(/"/g, '""')}" TEXT`).join(', ')}
         );
       `;
+      console.log(`[CSV SQL] Creating table: ${createTableSQL.substring(0, 200)}...`);
       db.run(createTableSQL);
+      console.log(`[CSV SQL] Table created successfully`);
 
       // 7. Insert CSV data
       const placeholders = headers.map(() => '?').join(', ');
       const insertSQL = `INSERT INTO ${tableName} VALUES (${placeholders})`;
+      console.log(`[CSV SQL] Preparing to insert ${sampleData.length} rows`);
       const stmt = db.prepare(insertSQL);
       
       for (const row of sampleData) {
@@ -1096,6 +1139,7 @@ async function executeCSVQuery(
         stmt.run(values);
       }
       stmt.free();
+      console.log(`[CSV SQL] Inserted ${sampleData.length} rows successfully`);
 
       // 8. Execute generated SQL (replace table name in SQL with quoted version)
       // The SQL might have unquoted or differently quoted table name
@@ -1115,13 +1159,21 @@ async function executeCSVQuery(
       });
       
       console.log(`[CSV SQL] Executing SQL: ${finalSQL}`);
-      const result = db.exec(finalSQL);
+      let result: any;
+      try {
+        result = db.exec(finalSQL);
+        console.log(`[CSV SQL] SQL executed successfully, result sets: ${result.length}`);
+      } catch (execError) {
+        console.error(`[CSV SQL] SQL execution failed:`, execError);
+        throw new Error(`SQL execution failed: ${execError instanceof Error ? execError.message : String(execError)}`);
+      }
       
       // 9. Convert SQL.js result to array of objects
       let data: any[] = [];
       if (result.length > 0) {
         const columns = result[0].columns;
         const rows = result[0].values;
+        console.log(`[CSV SQL] Converting result: ${columns.length} columns, ${rows.length} rows`);
         data = rows.map((row: any[]) => {
           const obj: any = {};
           columns.forEach((col: string, idx: number) => {
@@ -1129,6 +1181,9 @@ async function executeCSVQuery(
           });
           return obj;
         });
+        console.log(`[CSV SQL] Converted ${data.length} rows to objects`);
+      } else {
+        console.log(`[CSV SQL] No results returned from SQL query`);
       }
 
       // 10. Clean up
