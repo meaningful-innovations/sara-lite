@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SARA Embed Test</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #1a1a1a;
+      color: #e5e5e5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 12px 20px;
+      border-bottom: 1px solid #333;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #262626;
+    }
+    header h1 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+    .tabs {
+      display: flex;
+      gap: 4px;
+    }
+    .tabs a {
+      padding: 8px 14px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: #a3a3a3;
+      font-size: 0.875rem;
+    }
+    .tabs a:hover { color: #fff; background: #404040; }
+    .tabs a.active { color: #22c55e; background: #22c55e20; }
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .tab-panel { display: none; flex: 1; min-height: 0; }
+    .tab-panel.active { display: flex; flex-direction: column; }
+    .tab-panel iframe {
+      flex: 1;
+      width: 100%;
+      border: none;
+      min-height: 400px;
+    }
+    .placeholder {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #737373;
+      font-size: 0.875rem;
+    }
+    .note {
+      padding: 10px 20px;
+      background: #262626;
+      border-top: 1px solid #333;
+      font-size: 0.75rem;
+      color: #737373;
+    }
+    .note code { background: #404040; padding: 2px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Host App (Dummy)</h1>
+    <nav class="tabs">
+      <a href="#dashboard" data-tab="dashboard">Dashboard</a>
+      <a href="#sara" data-tab="sara" class="active">SARA</a>
+      <a href="#reports" data-tab="reports">Reports</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="panel-dashboard" class="tab-panel">
+      <div class="placeholder">Dashboard tab — placeholder</div>
+    </section>
+    <section id="panel-sara" class="tab-panel active">
+      <iframe
+        id="sara-iframe"
+        title="Ask SARA"
+        src="http://localhost:3000/embed/insight?dev=true"
+      ></iframe>
+    </section>
+    <section id="panel-reports" class="tab-panel">
+      <div class="placeholder">Reports tab — placeholder</div>
+    </section>
+  </main>
+
+  <div class="note">
+    Embed URL: <code id="embed-url">http://localhost:3000/embed/insight?dev=true</code>
+    — Start SARA with <code>npm run dev</code> then open this file in a browser.
+  </div>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll('[data-tab]');
+      const panels = document.querySelectorAll('.tab-panel');
+
+      function showTab(tabId) {
+        tabs.forEach(function (t) {
+          t.classList.toggle('active', t.getAttribute('data-tab') === tabId);
+        });
+        panels.forEach(function (p) {
+          p.classList.toggle('active', p.id === 'panel-' + tabId);
+        });
+      }
+
+      tabs.forEach(function (t) {
+        t.addEventListener('click', function (e) {
+          e.preventDefault();
+          showTab(t.getAttribute('data-tab'));
+        });
+      });
+
+      const hash = window.location.hash.slice(1);
+      if (hash && document.querySelector('[data-tab="' + hash + '"]')) {
+        showTab(hash);
+      }
+    })();
+  </script>
+</body>
+</html>

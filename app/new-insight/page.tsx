@@ -64,7 +64,12 @@ interface StarredQuery {
   createdAt: string;
 }
 
-export default function NewInsight() {
+interface NewInsightProps {
+  /** When true, hide Sidebar and use full viewport height (for embed / tab use). */
+  embedMode?: boolean;
+}
+
+export default function NewInsight({ embedMode = false }: NewInsightProps) {
   const { data: session, status } = useSession();
   const router = useRouter();
   
@@ -1240,8 +1245,8 @@ export default function NewInsight() {
           background: #52525b;
         }
       `}</style>
-    <div className="flex flex-col md:flex-row h-[calc(100vh-65px)] bg-background text-foreground overflow-hidden">
-      <Sidebar />
+    <div className={`flex flex-col md:flex-row bg-background text-foreground overflow-hidden ${embedMode ? "h-screen" : "h-[calc(100vh-65px)]"}`}>
+      {!embedMode && <Sidebar />}
 
       <div className="flex flex-1 min-w-0 overflow-hidden">
         {/* Left Section - ASK SARA */}
